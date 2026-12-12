@@ -1,6 +1,7 @@
 package intent
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -56,17 +57,17 @@ func (m *LogReg) MarshalBinary() ([]byte, error) {
 	b = appendString(b, logRegKind)
 
 	o := m.opts
-	b = binary.LittleEndian.AppendUint64(b, uint64(o.Epochs))
+	b = appendInt(b, o.Epochs)
 	b = appendFloat(b, o.LearningRate)
 	b = appendFloat(b, o.L2)
-	b = binary.LittleEndian.AppendUint64(b, uint64(o.MaxN))
-	b = binary.LittleEndian.AppendUint64(b, uint64(o.CharN))
+	b = appendInt(b, o.MaxN)
+	b = appendInt(b, o.CharN)
 	b = appendFloat(b, o.TypoAugment)
 	b = append(b, boolByte(o.TFIDF))
 	b = appendFloat(b, o.ClassBalance)
 	b = appendFloat(b, o.NormPower)
 
-	b = binary.LittleEndian.AppendUint32(b, uint32(len(m.labels)))
+	b = appendLen(b, len(m.labels))
 	for _, l := range m.labels {
 		b = appendString(b, l)
 	}
@@ -74,7 +75,7 @@ func (m *LogReg) MarshalBinary() ([]byte, error) {
 	for name, id := range m.feat {
 		names[id] = name
 	}
-	b = binary.LittleEndian.AppendUint32(b, uint32(len(names)))
+	b = appendLen(b, len(names))
 	for _, name := range names {
 		b = appendString(b, name)
 	}
@@ -177,8 +178,19 @@ func ReadLogReg(r io.Reader) (*LogReg, error) {
 	return m, nil
 }
 
+// appendInt writes n as a little-endian 64-bit two's complement value.
+func appendInt(b []byte, n int) []byte {
+	return binary.LittleEndian.AppendUint64(b, uint64(n)) //nolint:gosec // lossless: int is at most 64 bits; reader restores the sign
+}
+
+// appendLen writes a length as u32. Callers guarantee n <= MaxUint32
+// (MarshalBinary checks the model size up front; strings are bounded by it).
+func appendLen(b []byte, n int) []byte {
+	return binary.LittleEndian.AppendUint32(b, uint32(n)) //nolint:gosec // bounded by the size check in MarshalBinary
+}
+
 func appendString(b []byte, s string) []byte {
-	b = binary.LittleEndian.AppendUint32(b, uint32(len(s)))
+	b = appendLen(b, len(s))
 	return append(b, s...)
 }
 
@@ -211,7 +223,7 @@ type reader struct {
 }
 
 func newReader(data []byte, kind string) (*reader, error) {
-	if len(data) < len(magic) || string(data[:len(magic)]) != string(magic) {
+	if len(data) < len(magic) || !bytes.Equal(data[:len(magic)], magic) {
 		return nil, ErrNotAModel
 	}
 	r := &reader{b: data[len(magic):]}

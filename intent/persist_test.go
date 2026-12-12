@@ -15,7 +15,7 @@ import (
 // persistCorpus is shared, sentence for sentence, with rslu's
 // tests/persist.rs, so the cross-library fixtures describe the same model.
 func persistCorpus() []Example {
-	var data []Example
+	data := make([]Example, 0, 21)
 	for _, city := range []string{"rome", "paris", "berlin", "madrid", "oslo", "lima", "quito"} {
 		data = append(data,
 			ex("book", "book a table in "+city+" for two"),
@@ -130,12 +130,13 @@ type probe struct {
 
 func readProbes(t *testing.T, path string) []probe {
 	t.Helper()
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // test fixture path
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []probe
-	for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
+	out := make([]probe, 0, len(lines))
+	for _, line := range lines {
 		parts := strings.SplitN(line, "\t", 3)
 		if len(parts) != 3 {
 			t.Fatalf("bad fixture line %q", line)
@@ -183,7 +184,7 @@ func TestWriteFixtureForRslu(t *testing.T) {
 	}
 	m := TrainLogReg(persistCorpus(), DefaultOptions())
 	b, _ := m.MarshalBinary()
-	if err := os.WriteFile(filepath.Join(dir, "gonlu-logreg.bin"), b, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "gonlu-logreg.bin"), b, 0o600); err != nil { //nolint:gosec // developer-chosen fixture dir
 		t.Fatal(err)
 	}
 	var lines strings.Builder
@@ -191,7 +192,7 @@ func TestWriteFixtureForRslu(t *testing.T) {
 		label, p := m.Predict(tokens)
 		fmt.Fprintf(&lines, "%s\t%016x\t%s\n", label, math.Float64bits(p), strings.Join(tokens, " "))
 	}
-	if err := os.WriteFile(filepath.Join(dir, "gonlu-logreg.txt"), []byte(lines.String()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "gonlu-logreg.txt"), []byte(lines.String()), 0o600); err != nil { //nolint:gosec // developer-chosen fixture dir
 		t.Fatal(err)
 	}
 }
